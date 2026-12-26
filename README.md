@@ -4,7 +4,11 @@ Version 0.1.0
 
 OpenCV-style PHash in Rust using 64 low-frequency cosine coefficients.
 
-[**Benchmark results**](#performance) · **1.12× to 2.61× speedup** over the reference across 5 inputs. Rust used **10.75% to 61.62% less time** per call. All 5 outputs matched.
+| Reference | Median time saved | Speedup range | Rust faster | Exact matches |
+| --- | ---: | ---: | ---: | ---: |
+| OpenCV 5.1.0 IPP AVX2 | **56.40%** | 1.12×–2.61× | 5/5 | 5/5 |
+
+Each case counts equally in the median. [See per-input timings and resource use](#performance).
 
 ## Usage
 
@@ -32,7 +36,7 @@ The reference is OpenCV 5.1.0 with Intel IPP 2026.1 AVX2. The pure Rust DCT proc
 
 ## Performance
 
-Times are medians per call. **Time vs. reference** shows the percentage of time saved or added. **Speedup** is reference time divided by Rust time. Values above 1× favor Rust.
+Times are medians per call. Time saved is the difference between the reference and Rust times divided by the reference time. Speedup is the reference time divided by the Rust time. Values above 1× favor Rust.
 
 ### `hash` vs. OpenCV 5.1.0 IPP AVX2
 
