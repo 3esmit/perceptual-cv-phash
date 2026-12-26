@@ -1,21 +1,25 @@
-# perceptual-cv-phash
+# cv-phash
+
+Version 0.1.0
 
 OpenCV-style PHash in Rust using 64 low-frequency cosine coefficients.
+
+[**Benchmark results**](#performance) · **1.12× to 2.61× speedup** over the reference across 5 inputs. Rust used **10.75% to 61.62% less time** per call. All 5 outputs matched.
 
 ## Usage
 
 Add the library to a Rust project with Cargo.
 
 ```sh
-cargo add --git https://github.com/3esmit/perceptual-cv-phash.git perceptual-cv-phash
+cargo add --git https://github.com/3esmit/rust-cv-phash.git --branch codex/hash-compatibility-benchmarks cv-phash
 ```
 
 ```rust
-use perceptual_cv_phash::Rgb;
+use cv_phash::Rgb;
 
 let rgb = vec![127; 64 * 64 * 3];
 let image = Rgb { width: 64, height: 64, pixels: &rgb };
-let signature = perceptual_cv_phash::hash(&image).unwrap();
+let signature = cv_phash::hash(&image).unwrap();
 ```
 
 Pass one decoded `Rgb` image with each dimension between 1 and 1024 pixels. Supply exactly `width * height * 3` bytes of packed RGB8 in row-major order, with orientation already applied.
@@ -26,33 +30,32 @@ A 32×32 grayscale image supplies the lowest 8×8 orthonormal DCT coefficients. 
 
 The reference is OpenCV 5.1.0 with Intel IPP 2026.1 AVX2. The pure Rust DCT processes rows first and reproduces the single-precision FFT and fused operations of that configuration. Other DCT implementations can disagree on coefficients near the threshold.
 
-## Implementation notes
+## Performance
 
-The row transform keeps eight coefficients per row and writes them directly into eight column buffers. Only those columns need a second transform. Each channel is rounded during resampling before luma conversion, preserving the OpenCV threshold on inputs close to a tie.
+Times are medians per call. **Time vs. reference** shows the percentage of time saved or added. **Speedup** is reference time divided by Rust time. Values above 1× favor Rust.
 
-### Lossless index storage
+### `hash` vs. OpenCV 5.1.0 IPP AVX2
 
-An index can store each 16-digit hexadecimal value as 8 bytes, halving the payload. Keep the original byte order and restore leading zeros when formatting the string. Round-trip checks recovered every tested value. This is an optional storage format. The public API and hashing cost are unchanged.
+| Input | Time vs. reference | Speedup | Rust (µs) | Reference (µs) |
+| --- | ---: | ---: | ---: | ---: |
+| 64×64 noise | **10.75% less** | 1.12× | 10.737 | 12.03 |
+| 512×512 noise | **56.45% less** | 2.30× | 11.284 | 25.91 |
+| 512×512 pattern | **56.40% less** | 2.29× | 11.226 | 25.747 |
+| 640×480 noise | **61.62% less** | 2.61× | 12.503 | 32.578 |
+| 1024×1024 noise | **55.46% less** | 2.25× | 11.609 | 26.066 |
 
-## Performance and resource use
+<details>
+<summary>hash — latency, throughput, CPU, memory, allocations and I/O</summary>
 
-The v7 run checked all 5 cases below against freshly executed references and the v6 outputs. The v6 column gives the earlier Rust median for the same input. The two runs were independent, so changes between releases also reflect machine load.
+Each row uses 51 warm Rust calls and 21 reference calls. CPU is mean process time per call. Peak RSS includes the input, libraries and runtime. PSS counts a proportional share of resident pages. VM includes virtual reservations.
 
-Tests used Rust 1.90.0 in release mode on Linux x86-64 with an Intel Xeon Platinum 8370C. Each process ran on one logical CPU. Different cases could run concurrently. Times are per call. Noise uses NumPy 2.3.5 with a fresh default_rng(51979) for each RGB size. The pattern combines gradients, XOR and products of pixel coordinates. RGB to BGR conversion occurs before the OpenCV timer. Rust returns hexadecimal strings. The reference timing excludes conversion to hexadecimal.
-
-CPU is mean process time per call. Peak RSS includes the input, libraries and runtime. PSS counts a proportional share of resident pages. VM includes virtual reservations. Rust used one thread.
-
-### `hash` and OpenCV 5.1.0 IPP AVX2
-
-All 5 outputs matched. Rust had a lower median in 5 of 5 cases. Each row uses 51 warm Rust calls and 21 reference calls. A ratio above 1 favors Rust.
-
-| Input | v6 µs | v7 µs | v7 p95 µs | Ref µs | Ref p95 µs | Ref / Rust | Calls/s |
-| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| 64×64 noise | 10.84 | 10.74 | 10.88 | 12.03 | 41.06 | 1.120× | 93,136 |
-| 512×512 noise | 11.12 | 11.28 | 11.49 | 25.91 | 54.61 | 2.296× | 88,621 |
-| 512×512 pattern | 11.10 | 11.23 | 22.12 | 25.75 | 57.56 | 2.294× | 89,079 |
-| 640×480 noise | 12.61 | 12.50 | 20.49 | 32.58 | 53.72 | 2.606× | 79,981 |
-| 1024×1024 noise | 11.76 | 11.61 | 11.72 | 26.07 | 26.64 | 2.245× | 86,140 |
+| Input | Rust p95 µs | Ref p95 µs | Rust calls/s |
+| --- | ---: | ---: | ---: |
+| 64×64 noise | 10.88 | 41.06 | 93,136 |
+| 512×512 noise | 11.49 | 54.61 | 88,621 |
+| 512×512 pattern | 22.12 | 57.56 | 89,079 |
+| 640×480 noise | 20.49 | 53.72 | 79,981 |
+| 1024×1024 noise | 11.72 | 26.64 | 86,140 |
 
 | Input | CPU µs | Ref CPU µs | Peak RSS MiB | Ref RSS MiB | End PSS MiB | Peak VM MiB |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
@@ -61,9 +64,6 @@ All 5 outputs matched. Rust had a lower median in 5 of 5 cases. Each row uses 51
 | 512×512 pattern | 14.96 | 218.3 | 2.81 | 43.34 | 2.09 | 8.21 |
 | 640×480 noise | 15.69 | 67.40 | 2.93 | 43.77 | 2.22 | 8.21 |
 | 1024×1024 noise | 21.99 | 27.53 | 5.00 | 48.07 | 4.28 | 11.21 |
-
-<details>
-<summary>Rust allocations, throughput and operating system counters</summary>
 
 Each heap column is in bytes. The allocation counts separate new allocations and reallocations. Growth sums requests plus positive resize increments. Output is live heap held by the returned value.
 
@@ -125,11 +125,23 @@ Each row uses 21 warm calls. Match compares the complete output against the sele
 <details>
 <summary>Measurement method</summary>
 
-The Rust timer covers the public call on in-memory input after five warm-ups. It excludes startup, input loading, result checks and destruction. First call reports one cold measurement. A separate CPU batch includes result destruction. Calls/s is the reciprocal of the median. The p95 column uses nearest rank.
+Tests used Rust 1.90.0 in release mode on Linux x86-64 with an Intel Xeon Platinum 8370C. Each process used one logical CPU. Different inputs could run concurrently.
 
-A separate Rust executable records live heap bytes above the pre-call baseline. The input, stack space and allocator overhead are excluded. All 11 warm allocation checks agreed. Exact agreement applies to the cases and reference versions shown.
+Noise uses NumPy 2.3.5 with a fresh default_rng(51979) for each RGB size. The pattern combines gradients, XOR and products of pixel coordinates. RGB to BGR conversion occurs before the OpenCV timer. Rust returns hexadecimal strings. The reference timing excludes conversion to hexadecimal.
+
+The Rust timer covers the public call on in-memory input after five warm-ups. It excludes startup, input loading, result checks and destruction. The CPU batch includes result destruction. Calls/s is the reciprocal of the median. The p95 column uses nearest rank.
+
+A separate Rust executable measures live heap bytes above the pre-call baseline. Input, stack space and allocator overhead are excluded. All 11 warm allocation checks agreed. Exact agreement applies to the inputs and reference profiles shown.
 
 </details>
+
+## Implementation notes
+
+The row transform keeps eight coefficients per row and writes them directly into eight column buffers. Only those columns need a second transform. Each channel is rounded during resampling before luma conversion, preserving the OpenCV threshold on inputs close to a tie.
+
+### Lossless index storage
+
+An index can store each 16-digit hexadecimal value as 8 bytes, halving the payload. Keep the original byte order and restore leading zeros when formatting the string.
 
 ## Development
 
@@ -141,4 +153,4 @@ Run `cargo test --all-features` with Rust 1.90 or later.
 
 ## Origin and license
 
-Original Rust implementation at revision `cf2593cf24a7f5633393ce2afda87690086749eb`. See [AGPL-3.0-or-later](https://github.com/3esmit/perceptual-cv-phash/blob/e9ec6a4085819f62ceb94d523259eeaa63422ccb/LICENSE).
+This Rust implementation is licensed under [AGPL-3.0-or-later](https://github.com/3esmit/rust-cv-phash/blob/main/LICENSE).
